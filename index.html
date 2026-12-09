@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fonétik</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Charis+SIL:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calme, clinique, chaleureux — un outil de cabinet d'orthophonie
+   IDEA: le clavier phonétique de Fonétik (2001), devenu un jeu de touches API
+   PICTURE: le clavier lui-même, en tête, puis la liste de mots
+   COLOUR and TYPE: blanc, encre profonde, bleu nuit pour les sons, corail pour la sélection; Atkinson Hyperlegible + Charis SIL pour l'API
+   LAYOUT: critères + clavier à gauche, résultats à droite; empilés sous 900px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1b1d23,#eceef2);--mute:light-dark(#5d6270,#a3a8b4);--line:light-dark(#e3e5ea,#2c3039);--key:light-dark(#f4f5f8,#1f2229);--vow:light-dark(#fff3ec,#2a211c);--blue:light-dark(#1e4f91,#8db4ec);--acc:light-dark(#d9482b,#ff7a5c);--accbg:light-dark(#fde6df,#3a201a);--exc:light-dark(#4a4f5c,#b8bcc6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+.ipa{font-family:"Charis SIL","Doulos SIL","Noto Serif","Times New Roman",serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+h1,h2{margin:0;line-height:1.05;text-wrap:balance}
+.small{font-size:13px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:20px max(4vw,16px) 8px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;max-width:1320px;margin:0 auto}
+header h1{font-size:34px;color:var(--blue);letter-spacing:-.01em}
+header p{margin:0;color:var(--mute)}
+</style>
+<header>
+  <h1>Fonétik</h1>
+  <p id="sub">Trouver des mots par leurs sons — chargement du dictionnaire…</p>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;padding:8px max(4vw,16px) 48px;max-width:1320px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.crit{border:2px solid var(--blue);border-radius:14px;padding:10px 12px;display:grid;gap:8px;position:sticky;top:0;background:var(--bg);z-index:2}
+@media(max-width:900px){.crit{position:static}}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:44px}
+.lab{font-size:13px;color:var(--mute);width:5.5em;flex:none}
+.chip{border:0;border-radius:10px;min-height:40px;min-width:40px;padding:2px 10px;font-size:22px;background:var(--accbg);color:var(--acc);display:inline-flex;align-items:center;gap:4px}
+.wmsg{margin:0;font-size:14px;color:var(--blue)}.wmsg:empty{display:none}.wmsg.err{color:var(--acc)}
+.wc{border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:40px;padding:0 10px;font-size:18px}
+.chip.jc{font:700 18px "Atkinson Hyperlegible",sans-serif;background:var(--key)}
+.chip.x{background:var(--key);color:var(--exc);text-decoration:line-through}
+.chip small{font:13px "Atkinson Hyperlegible",sans-serif;opacity:.7;text-decoration:none}
+.empty{font-size:14px;color:var(--mute)}
+.tools{display:flex;flex-wrap:wrap;gap:6px}
+.btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.btn.on{background:var(--blue);color:var(--bg);border-color:var(--blue)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex-wrap:wrap}
+.seg button{border:0;background:none;min-height:44px;padding:0 12px}
+.seg button[aria-pressed=true]{background:var(--blue);color:var(--bg)}
+.seg button:disabled{opacity:.35;cursor:not-allowed}
+</style>
+<main>
+<section aria-label="Critères">
+  <div class="crit">
+    <form class="row" id="wf" autocomplete="off"><span class="lab">À partir d'un mot</span>
+      <input class="txt" id="wq" style="flex:1 1 160px;width:auto" placeholder="ex. torchon" spellcheck="false" aria-label="Mot dont on reprend les sons">
+      <button class="btn" type="submit">Prendre ses sons</button>
+    </form>
+    <div class="row" id="wch" hidden style="min-height:0"></div>
+    <p class="wmsg" id="wmsg" role="status"></p>
+    <div class="row"><span class="lab">Contient</span><span id="incRow" class="row" style="min-height:0"></span></div>
+    <div class="row"><span class="lab">Sans</span><span id="excRow" class="row" style="min-height:0"></span></div>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Le clavier ajoute à">
+        <button id="tIn" aria-pressed="true">+ Contient</button><button id="tEx" aria-pressed="false">− Sans</button>
+      </div>
+      <button class="btn" id="undo">⌫ Retirer</button>
+      <button class="btn" id="clear">Tout effacer</button>
+    </div>
+  </div>
+
+<style>
+.kb{margin-top:16px;display:grid;gap:14px}
+.grp h2{font-size:13px;font-weight:700;color:var(--mute);margin-bottom:6px}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
+.k{border:1px solid transparent;border-radius:12px;background:var(--key);min-height:64px;padding:4px 2px 5px;display:grid;justify-items:center;align-content:center;gap:0;transition:transform .08s}
+.k.v{background:var(--vow)}
+.k:active{transform:scale(.94)}
+.k b{font:400 26px/1.1 "Charis SIL","Doulos SIL","Noto Serif",serif}
+.k span{font-size:12px;color:var(--mute);line-height:1.2}
+.k i{font-style:normal;font-size:10px;color:var(--mute);opacity:.75}
+.k.j{background:var(--accbg)}.k.j b{color:var(--acc);font-family:"Atkinson Hyperlegible",sans-serif;font-weight:700}
+.k.sel{border-color:var(--acc)}.k.sel b{color:var(--acc)}
+.k.xs{border-color:var(--exc)}.k.xs b{text-decoration:line-through}
+</style>
+  <div class="opts mode">
+    <div class="row"><span class="lab">Recherche</span>
+      <div class="seg" role="group" aria-label="Mode">
+        <button data-m="tous" aria-pressed="true">Tous, n'importe où</button><button data-m="ordre" aria-pressed="false">Dans cet ordre</button><button data-m="colle" aria-pressed="false">Groupe collé</button><button data-m="motif" aria-pressed="false">Motif</button><button data-m="paires" aria-pressed="false">Paires minimales</button>
+      </div>
+    </div>
+    <p class="hint" id="mhint"></p>
+    <label class="ck" id="exL"><input type="checkbox" id="exact">Mêmes sons, rien d'autre <span class="small" id="exH"></span></label>
+    <div class="row"><span class="lab">Position</span>
+      <div class="seg" role="group" aria-label="Position">
+        <button data-p="any" aria-pressed="true">Partout</button><button data-p="deb" aria-pressed="false">Début</button><button data-p="mil" aria-pressed="false">Milieu</button><button data-p="fin" aria-pressed="false">Fin</button>
+      </div>
+    </div>
+    <div class="row"><span class="lab">Dans la syllabe</span>
+      <div class="seg" role="group" aria-label="Place dans la syllabe">
+        <button data-sy="any" aria-pressed="true">Indifférent</button><button data-sy="att" aria-pressed="false">Attaque</button><button data-sy="coda" aria-pressed="false">Coda</button>
+      </div>
+    </div>
+  </div>
+  <div class="kb" id="kb"></div>
+
+<style>
+.opts{margin-top:18px;display:grid;gap:12px;border-top:1px solid var(--line);padding-top:14px}
+.opts.mode{margin-top:14px;border-top:0;padding-top:0}
+.opts .row{min-height:0}
+.num{width:64px;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 8px;background:var(--bg)}
+label.ck{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-right:14px}
+label.ck input{width:20px;height:20px;accent-color:var(--blue)}
+.hint{font-size:13px;color:var(--mute);margin:0}
+details{border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--blue)}
+.codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:4px 10px;font-size:15px;margin-top:8px}
+.codes code{font:700 15px ui-monospace,monospace;color:var(--mute)}
+.txt{width:100%;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
+</style>
+  <div class="opts">
+    <div class="row"><span class="lab">Syllabes</span>
+      <input class="num" id="smin" type="number" min="1" max="12" placeholder="min" aria-label="Syllabes minimum">
+      <span>à</span>
+      <input class="num" id="smax" type="number" min="1" max="12" placeholder="max" aria-label="Syllabes maximum">
+    </div>
+    <div class="row"><span class="lab">Masquer</span>
+      <label class="ck"><input type="checkbox" id="hSig" checked>Sigles (A.D.N.)</label>
+      <label class="ck"><input type="checkbox" id="hExp">Expressions (a priori)</label>
+    </div>
+    <div class="row"><span class="lab">Fréquence</span>
+      <select class="sel" id="freq" aria-label="Fréquence">
+        <option value="0">Tous les mots</option>
+        <option value="50000">Mots connus (50 000 plus fréquents)</option>
+        <option value="10000">Mots courants (10 000)</option>
+        <option value="2000">Mots très courants (2 000)</option>
+      </select>
+    </div>
+    <div class="row"><span class="lab">Niveau scolaire</span>
+      <select class="sel" id="lvl" aria-label="Niveau scolaire">
+        <option value="">Tous niveaux</option>
+        <option value="0">Mots des manuels de CP</option>
+        <option value="1">Mots des manuels de CE1</option>
+        <option value="2">Mots des manuels de CE2–CM2</option>
+      </select>
+    </div>
+    <p class="hint" id="lvh">Niveau : mots rencontrés au moins deux fois dans les manuels de ce niveau (Manulex). Le tri « les plus courants » suit alors la fréquence dans ces manuels.</p>
+    <div class="row"><span class="lab">Catégorie</span>
+      <select class="sel" id="cat" aria-label="Catégorie grammaticale">
+        <option value="">Toutes</option><option value="N">Noms</option><option value="V">Verbes</option><option value="A">Adjectifs</option><option value="D">Adverbes</option>
+      </select>
+      <label class="ck"><input type="checkbox" id="lemOnly">Mots de base seulement</label>
+    </div>
+    <input type="checkbox" id="src2" checked hidden><input type="checkbox" id="mA" checked hidden>
+    <p class="hint">« Mots de base » masque les formes conjuguées et accordées.</p>
+  </div>
+
+  <details>
+    <summary>Saisie rapide en codes</summary>
+    <p class="hint">Tape directement les anciens codes (ex. <code>afiGist</code>) : ils remplacent les sons « Contient ».</p>
+    <input class="txt" id="old" autocomplete="off" spellcheck="false" aria-label="Codes Fonétik">
+    <div class="codes" id="codes"></div>
+  </details>
+</section>
+
+<style>
+.res{display:grid;gap:12px;align-content:start}
+.count{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.count strong{font-size:44px;line-height:1;color:var(--blue);font-variant-numeric:tabular-nums}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sel{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 8px;background:var(--bg);font-size:16px}
+ol.list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+ol.list li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 2.5em;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line);align-items:baseline}
+ol.list .w{font-weight:700;overflow-wrap:anywhere}
+ol.list .w sup{font-weight:400;color:var(--mute);margin-left:2px}
+ol.list .p{font-size:18px;color:var(--mute)}
+ol.list .p em{font-style:normal;color:var(--acc);font-weight:700}
+ol.list .p .sb{font-style:normal;opacity:.45;padding:0 1px}
+ol.list .n{text-align:right;font-size:13px;color:var(--mute)}
+.more{justify-self:start}
+.msg{color:var(--mute);padding:24px 0}
+.saves{display:flex;flex-wrap:wrap;gap:6px}
+.sv{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.sv button{border:0;background:none;min-height:40px;padding:0 10px}
+.sv button+button{border-left:1px solid var(--line);color:var(--mute)}
+.toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9;max-width:min(92vw,520px);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;font-size:15px;box-shadow:0 6px 20px rgba(0,0,0,.25)}.toast:empty{display:none}
+.hidn{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:var(--accbg);border-radius:10px;padding:6px 6px 6px 12px;font-size:15px}
+.hidn[hidden]{display:none}
+.hidn .btn{min-height:40px;background:var(--bg)}
+ol.list li.hid{opacity:.5}
+ol.list li{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 2em auto!important}
+ol.list .vs{color:var(--mute);font-weight:400;padding:0 6px}
+.ac{display:flex;gap:4px;align-self:center}
+.ib{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);display:grid;place-items:center;font-size:18px;color:var(--blue);padding:0}
+.ib.on{background:var(--blue);color:var(--bg);border-color:var(--blue)}
+@media(max-width:600px){ol.list li{grid-template-columns:minmax(0,1fr) auto!important;row-gap:0}ol.list .p{grid-column:1;grid-row:2}ol.list .n{display:none}ol.list .ac{grid-column:2;grid-row:1/3}}
+.bk{border:1px solid var(--line);border-radius:12px;padding:4px 12px 12px}
+.bk summary{font-weight:700}
+.bkl{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.bkl button{border:1px solid var(--line);border-radius:10px;background:var(--key);min-height:36px;padding:0 10px}
+#pa{display:none}
+ol.list li.hid .n{font-size:11px}
+</style>
+<section class="res" aria-label="Résultats">
+  <div class="count"><strong id="cnt">–</strong><span id="cntl">mots</span></div>
+  <div class="hidn" id="hidn" hidden><span id="hidt"></span><button class="btn" id="hidb"></button></div>
+  <div class="bar">
+    <select class="sel" id="sort" aria-label="Tri">
+      <option value="f">Les plus courants d'abord</option>
+      <option value="a">Ordre alphabétique</option>
+      <option value="s">Du plus court au plus long</option>
+      <option value="l">Du plus long au plus court</option>
+    </select>
+    <button class="btn" id="cpW">Copier les mots</button>
+    <button class="btn" id="cpP">Copier mots + phonétique</button>
+    <button class="btn" id="dl" hidden>Télécharger .txt</button>
+  </div>
+  <div class="bar">
+    <input class="txt" id="ttl" style="flex:1 1 200px" placeholder="Titre ou commentaire de la liste" aria-label="Titre de la liste">
+    <button class="btn" id="save">Garder cette recherche</button>
+  </div>
+  <div class="saves" id="saves"></div>
+  <details class="bk" id="bk">
+    <summary>Panier de séance (<span id="bkn">0</span>)</summary>
+    <p class="hint">Touche + sur un mot ou une paire pour le garder ici, au fil de plusieurs recherches. Touche un mot du panier pour l'en retirer.</p>
+    <div class="bkl" id="bkl"></div>
+    <div class="bar"><button class="btn" id="bkAll">Ajouter les 20 premiers résultats</button><button class="btn" id="bkCp">Copier</button><button class="btn" id="bkClr">Vider</button></div>
+    <div class="bar"><label class="ck"><input type="checkbox" id="bkPh">Avec la phonétique</label></div>
+    <div class="bar"><span class="small" id="bkPl">Imprimer :</span><button class="btn" data-pk="liste">Liste</button><button class="btn" data-pk="loto">Loto (4 planches)</button><button class="btn" data-pk="cartes">Cartes à découper</button></div>
+  </details>
+  <div class="toast" id="toast" role="status"></div>
+  <ol class="list" id="list"></ol>
+  <button class="btn more" id="more" hidden>Afficher plus</button>
+  <p class="small">Dictionnaire : <a href="http://www.lexique.org">Lexique 4.15</a> (B. New, C. Pallier et al., licence CC BY-SA 4.0) — transcriptions, fréquences, catégories, lemmes et découpage syllabique (les points dans la transcription). Niveaux scolaires : Manulex (B. Lété, L. Sprenger-Charolles, P. Colé, 2004 — licence CC BY-NC-SA 3.0), chargé à part, usage non commercial.</p>
+</section>
+</main>
+<div id="pa"></div>
+
+<script>
+{
+const MAP={a:'a',A:'ɑ',B:'ə',C:'ɔ',D:'ɛ',e:'e',E:'ŋ',F:'ʒ',G:'ʃ',i:'i',j:'j',k:'k',l:'l',m:'m',n:'n',o:'o',p:'p',P:'ɥ',Q:'ɲ',r:'ʁ',R:'ɛ̃',s:'s',S:'ɑ̃',t:'t',T:'ɔ̃',u:'u',v:'v',V:'ø',w:'w',X:'œ̃',y:'y',z:'z',Z:'œ',b:'b',d:'d',f:'f',g:'g','(':'(',')':')'};
+const GROUPS=[
+ ['Voyelles orales',1,[['i','lit'],['e','blé'],['D','lait'],['a','patte'],['C','porte'],['o','peau'],['u','roue'],['y','rue'],['V','peu'],['Z','peur'],['B','le']]],
+ ['Voyelles nasales',1,[['R','pain'],['S','banc'],['T','bon'],['X','brun']]],
+ ['Semi-voyelles',0,[['j','fille'],['w','oui'],['P','huit']]],
+ ['Consonnes',0,[['p','papa'],['b','bébé'],['t','tête'],['d','dos'],['k','cou'],['g','gare'],['f','fée'],['v','vélo'],['s','sac'],['z','zoo'],['G','chat'],['F','jupe'],['m','main'],['n','nez'],['Q','agneau'],['E','parking'],['l','lune'],['r','rat']]]];
+const VOW=new Set('aADCeiouyVZBRSTX');
+const $=id=>document.getElementById(id);
+const fold=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const JOK={'*':'…','.':'•','<':'V','>':'C'};
+const ipa=c=>MAP[c]||JOK[c]||'';
+const VC='aADCeiouyVZBRSTX',CC='pbtdkgfvszGFmnQElrjwP';
+let D=[],MX=new Map(),IDX=new Map(),ex=false,basket=[],showHid=false,rx=null,qi=[],qe=[],mA=true,st={inc:[],exc:[],to:'inc',mode:'tous',pos:'any',sy:'any',pr:'old'},res=[],shown=0,dl=null;
+
+function load(){try{const s=JSON.parse(localStorage.getItem('fonetik.state')||'null');if(s){Object.assign(st,s.st||{});['smin','smax','ttl'].forEach(k=>{if(s[k]!=null)$(k).value=s[k]});if(s.hSig!=null)$('hSig').checked=s.hSig;if(s.hExp!=null)$('hExp').checked=s.hExp;if(s.sort)$('sort').value=s.sort;if(s.freq)$('freq').value=s.freq;if(s.src2!=null)$('src2').checked=s.src2;if(s.cat)$('cat').value=s.cat;if(s.lemOnly!=null)$('lemOnly').checked=s.lemOnly;if(s.mA!=null)$('mA').checked=s.mA;if(s.exact!=null)$('exact').checked=s.exact;if(s.lvl!=null)$('lvl').value=s.lvl}}catch(e){}}
+function persist(){try{localStorage.setItem('fonetik.state',JSON.stringify({st:{inc:st.inc,exc:st.exc,mode:st.mode,pos:st.pos,sy:st.sy,pr:st.pr},smin:$('smin').value,smax:$('smax').value,ttl:$('ttl').value,hSig:$('hSig').checked,hExp:$('hExp').checked,sort:$('sort').value,freq:$('freq').value,src2:$('src2').checked,cat:$('cat').value,lemOnly:$('lemOnly').checked,mA:$('mA').checked,exact:$('exact').checked,lvl:$('lvl').value}))}catch(e){}}
+function getSaves(){try{return JSON.parse(localStorage.getItem('fonetik.saves')||'[]')}catch(e){return[]}}
+function putSaves(a){try{localStorage.setItem('fonetik.saves',JSON.stringify(a))}catch(e){toast('Mémorisation impossible dans ce navigateur')}}
+
+function buildKb(counts){
+  $('kb').innerHTML=`<div class="grp" id="jk"><h2>Jokers du motif</h2><div class="keys">${[['*','…','des sons','ou aucun'],['.','•','un son','au choix'],['<','V','voyelle',''],['>','C','consonne','ou semi-voy.']].map(([c,l,a,b])=>`<button class="k j" data-c="${c}" title="${a} ${b}"><b>${l}</b><span>${a}</span><i>${b}</i></button>`).join('')}</div></div>`+GROUPS.map(([t,v,ks])=>`<div class="grp"><h2>${t}</h2><div class="keys">${ks.map(([c,ex])=>`<button class="k${v?' v':''}" data-c="${c}" title="/${ipa(c)}/ comme dans « ${ex} »"><b>${ipa(c)}</b><span>${ex}</span>${counts?`<i>${counts[c].toLocaleString('fr-FR')}</i>`:''}</button>`).join('')}</div></div>`).join('');
+  $('codes').innerHTML=GROUPS.flatMap(g=>g[2]).map(([c])=>`<div><code>${esc(c)}</code> = <span class="ipa">${ipa(c)}</span></div>`).join('');
+}
+function chips(arr,cls){return arr.length?arr.map((c,i)=>`<button class="chip ipa${cls}${JOK[c]?' jc':''}" data-i="${i}" title="Retirer">${ipa(c)}</button>`).join(''):`<span class="empty">${cls?'aucun son exclu':'touche un son ci-dessous'}</span>`}
+function paint(){
+  $('incRow').innerHTML=chips(st.inc,'');$('excRow').innerHTML=chips(st.exc,' x');
+  const ins=new Set(st.inc),exs=new Set(st.exc);
+  document.querySelectorAll('.k').forEach(k=>{k.classList.toggle('sel',ins.has(k.dataset.c));k.classList.toggle('xs',exs.has(k.dataset.c))});
+  $('tIn').setAttribute('aria-pressed',st.to==='inc');$('tEx').setAttribute('aria-pressed',st.to==='exc');
+  document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===st.mode));
+  document.querySelectorAll('[data-pr]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pr===st.pr));
+  $('jk').hidden=st.mode!=='motif';$('exL').hidden=st.mode==='motif'||st.mode==='paires';
+  $('exH').textContent=st.mode==='tous'?'(anagrammes de sons : lac → cale, vert → rêve)':'(homophones : vert → verre, ver, vers)';
+  const posOk=st.mode==='colle'||st.mode==='motif'||st.mode==='paires'||st.inc.length<=1;
+  if(!posOk)st.pos='any';
+  const syOk=st.mode==='colle'||st.mode==='paires'||(st.inc.length<=1&&st.mode!=='motif');if(!syOk)st.sy='any';
+  document.querySelectorAll('[data-sy]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.sy===st.sy);b.disabled=!syOk&&b.dataset.sy!=='any'});
+  document.querySelectorAll('[data-p]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.p===st.pos);b.disabled=!posOk&&b.dataset.p!=='any'});
+  $('mhint').textContent={tous:'Chaque son doit être présent, peu importe où (le mode du Fonétik d\'origine).',ordre:'Les sons doivent apparaître dans l\'ordre tapé, d\'autres sons pouvant s\'intercaler.',colle:'Les sons doivent se suivre exactement : idéal pour les groupes consonantiques comme /kʁ/ ou /pl/.',paires:'Choisis deux sons, par exemple /s/ puis /ʃ/ : la liste montre les paires de mots qui ne diffèrent que par ce son (sou – chou). Position et place dans la syllabe portent sur le son échangé ; les filtres s\'appliquent aux deux mots.',motif:'Les sons se suivent exactement, sauf là où tu places un joker : « … » laisse passer n\'importe quels sons (ou aucun), « • » exactement un son, « V » une voyelle, « C » une consonne. Exemple : /kʁ … ɔ̃/ donne les mots avec /kʁ/ puis, plus loin, /ɔ̃/.'}[st.mode]+(posOk?'':' La position ne s\'applique qu\'à un son seul ou à un groupe collé.');
+  if(document.activeElement!==$('old'))$('old').value=st.inc.join('');
+}
+
+const OBS=new Set('pbtdkgfv'),LIQ=new Set('lr'),GLI=new Set('jwP'),VS=new Set(VC);
+function onsetOk(c){if(c.length<=1)return true;if(c.length===2)return (OBS.has(c[0])&&LIQ.has(c[1]))||(!VS.has(c[0])&&GLI.has(c[1]));return c.length===3&&OBS.has(c[0])&&LIQ.has(c[1])&&GLI.has(c[2])}
+function sylB(n){const b=[];let last=-1;for(let i=0;i<n.length;i++){if(!VS.has(n[i]))continue;if(last>=0){const cl=n.slice(last+1,i);let k=Math.min(3,cl.length);while(k>1&&!onsetOk(cl.slice(cl.length-k)))k--;b.push(i-Math.min(k,cl.length))}last=i}return b}
+function roles(e){if(e.ro)return e.ro;const n=e.n,b=e.bn||sylB(n),st0=[0,...b,n.length];let r='';for(let s=0;s<st0.length-1;s++){let seen=false;for(let i=st0[s];i<st0[s+1];i++){if(VS.has(n[i])){r+='N';seen=true}else r+=seen?'C':'A'}}return e.ro=r}
+function okSy(e,i,L){if(st.sy==='any')return true;const r=roles(e),want=st.sy==='att'?'A':'C';for(let k=i;k<i+L;k++)if(r[k]!==want)return false;return true}
+function findAll(n,g){const r=[];let i=n.indexOf(g);while(i>=0){r.push(i);i=n.indexOf(g,i+1)}return r}
+function okPos(n,i,L){return st.pos==='any'||(st.pos==='deb'&&i===0)||(st.pos==='fin'&&i+L===n.length)||(st.pos==='mil'&&i>0&&i+L<n.length)}
+function match(e){
+  const n=mA?e.na:e.n,inc=qi;
+  for(const c of qe)if(n.includes(c))return null;
+  if(!inc.length)return qe.length?[]:null;
+  if(ex&&st.mode!=='motif'){
+    if(n.length!==inc.length)return null;
+    if(st.mode==='tous'){if([...n].sort().join('')!==[...inc].sort().join(''))return null}
+    else if(n!==inc.join(''))return null;
+    return [...n].map((_,i)=>i);
+  }
+  if(st.mode==='motif'){
+    if(!rx)return null;const m=rx.exec(n);if(!m)return null;
+    const h=[];for(let g=1;g<m.length;g++){const ix=m.indices[g];if(ix)for(let k=ix[0];k<ix[1];k++)h.push(k)}return h;
+  }
+  if(st.mode==='colle'||inc.length===1){
+    const g=inc.join('');const hits=findAll(n,g).filter(i=>okPos(n,i,g.length)&&okSy(e,i,g.length));
+    if(!hits.length)return null;
+    const h=[];hits.forEach(i=>{for(let k=0;k<g.length;k++)h.push(i+k)});return h;
+  }
+  if(st.mode==='ordre'){const h=[];let j=0;for(let i=0;i<n.length&&j<inc.length;i++)if(n[i]===inc[j]){h.push(i);j++}return j===inc.length?h:null}
+  const need=new Set(inc);
+  for(const c of need)if(!n.includes(c))return null;
+  const h=[];for(let i=0;i<n.length;i++)if(need.has(n[i]))h.push(i);return h;
+}
+function run(){
+  const lv=$('lvl').value,mxv=e=>{const v=MX.get(e.lw);return v?v[+lv]:0},a=+$('smin').value||0,b=+$('smax').value||99,hs=$('hSig').checked,he=$('hExp').checked,fq=+$('freq').value,s2=$('src2').checked,ct=$('cat').value,lo=$('lemOnly').checked,pr=s2?st.pr:'old';
+  mA=$('mA').checked;ex=$('exact').checked;const mp=c=>mA&&c==='A'?'a':c;qe=st.exc.filter(c=>!JOK[c]).map(mp);
+  qi=st.mode==='motif'?st.inc.map(mp):st.inc.filter(c=>!JOK[c]).map(mp);rx=null;
+  if(st.mode==='motif'&&qi.some(c=>c!=='*')){
+    const P=qi.map(c=>c==='*'?'.*?':'('+(c==='.'?'.':c==='<'?'['+VC+']':c==='>'?'['+CC+']':c)+')').join('');
+    rx=new RegExp(st.pos==='deb'?'^'+P:st.pos==='fin'?P+'$':st.pos==='mil'?'^.+?'+P+'.+$':P,'d');
+  }
+  res=[];const why={};let nh=0;
+  if(st.mode==='paires'){
+    const pz=[...new Set(qi)];
+    if(D.length&&pz.length===2){
+      const [A,B]=pz,M=new Map(),pool=[];
+      for(const e of D){
+        if(e.x&&(pr==='old'?e.s:!e.s))continue;if(!s2&&e.s)continue;
+        if((lv!==''&&!mxv(e))||(fq&&!(e.r&&e.r<=fq))||e.y<a||e.y>b||(ct&&!e.k.includes(ct))||(lo&&!e.l)||(hs&&e.sig)||(he&&e.exp))continue;
+        const n=mA?e.na:e.n;let bad=false;for(const c of qe)if(n.includes(c)){bad=true;break}if(bad)continue;
+        const o=M.get(n);if(!o||(lv!==''?mxv(e)>mxv(o):(e.r||1e9)<(o.r||1e9)))M.set(n,e);
+        if(n.includes(A))pool.push(e);
+      }
+      const seen=new Set();
+      for(const e of pool){const n=mA?e.na:e.n;const e1=M.get(n);
+        for(let i=0;i<n.length;i++){if(n[i]!==A||!okPos(n,i,1)||!okSy(e,i,1))continue;
+          const n2=n.slice(0,i)+B+n.slice(i+1),e2=M.get(n2);if(!e2)continue;
+          const key=n+'|'+n2;if(seen.has(key))continue;seen.add(key);res.push([e1,[i],'',e2,[i]]);}
+      }
+      const s=$('sort').value,rk=x=>lv!==''?-Math.min(mxv(x[0]),mxv(x[3])):Math.max(x[0].r||1e9,x[3].r||1e9);
+      res.sort(s==='a'?(x,y)=>x[0].i-y[0].i:s==='f'?(x,y)=>rk(x)-rk(y)||x[0].i-y[0].i:(x,y)=>(s==='s'?1:-1)*(x[0].y-y[0].y)||x[0].i-y[0].i);
+    }
+    shown=0;$('list').innerHTML='';$('hidn').hidden=true;
+    $('cnt').textContent=pz.length===2&&D.length?res.length.toLocaleString('fr-FR'):'–';
+    $('cntl').textContent=pz.length!==2?'choisis exactement deux sons':res.length>1?'paires trouvées':'paire trouvée';
+    more();persist();return;
+  }
+  if(D.length&&(st.inc.length||st.exc.length)){
+    for(const e of D){
+      if(e.x&&(pr==='old'?e.s:!e.s))continue;
+      if(!s2&&e.s)continue;
+      const h=match(e);if(!h)continue;
+      const r=(lv!==''&&!mxv(e))?'niveau scolaire':(fq&&!(e.r&&e.r<=fq))?'fréquence':(e.y<a||e.y>b)?'syllabes':(ct&&!e.k.includes(ct))?'catégorie':(lo&&!e.l)?'formes fléchies':(hs&&e.sig)?'sigles':(he&&e.exp)?'expressions':'';
+      if(r){nh++;why[r]=(why[r]||0)+1;if(!showHid)continue}
+      res.push([e,h,r]);
+    }
+    const s=$('sort').value;
+    if(s==='f')res.sort(lv!==''?(x,y)=>mxv(y[0])-mxv(x[0])||(x[0].r||1e9)-(y[0].r||1e9)||x[0].i-y[0].i:(x,y)=>(x[0].r||1e9)-(y[0].r||1e9)||x[0].i-y[0].i);
+    else if(s!=='a')res.sort((x,y)=>(s==='s'?1:-1)*(x[0].y-y[0].y||x[0].n.length-y[0].n.length)||x[0].i-y[0].i);
+  }
+  shown=0;$('list').innerHTML='';
+  $('cnt').textContent=D.length?res.length.toLocaleString('fr-FR'):'–';
+  $('cntl').textContent=res.length>1?'mots trouvés':'mot trouvé';
+  if(!D.length){}else if(!st.inc.length&&!st.exc.length){$('cnt').textContent='–';$('cntl').textContent='choisis au moins un son';}
+  $('hidn').hidden=!nh;
+  if(nh){$('hidt').textContent=`${nh.toLocaleString('fr-FR')} ${nh>1?'mots masqués':'mot masqué'} par les filtres (${Object.entries(why).map(([k,v])=>k+' : '+v.toLocaleString('fr-FR')).join(', ')})`+(showHid?' — affichés en gris':'');$('hidb').textContent=showHid?'Les cacher':'Les montrer'}
+  more();persist();
+}
+function phon(e,h){
+  const hs=new Set(h.map(i=>e.m[i]));
+  let p='';for(let i=0;i<e.c.length;i++){const ch=e.c[i];if(ch==='-')continue;if(e.bs&&e.bs.has(i))p+='<i class="sb">.</i>';const t=esc(ipa(ch));p+=hs.has(i)?`<em>${t}</em>`:t}return '/'+p+'/';
+}
+const ICO_SP='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const TTS='speechSynthesis' in window;
+function acts(idx,txt){const inB=basket.some(x=>x.t===txt);return `<span class="ac">${TTS?`<button class="ib" data-sp="${idx}" aria-label="Écouter">${ICO_SP}</button>`:''}<button class="ib${inB?' on':''}" data-bk="${idx}" aria-label="${inB?'Retirer du panier':'Ajouter au panier'}">${inB?'✓':'+'}</button></span>`}
+function itemText(it){return it[3]?it[0].w+' – '+it[3].w:it[0].w}
+function line(e,h,r,idx,it){
+  if(it&&it[3]){const e2=it[3];return `<li class="pair"><span class="w">${esc(e.w)}<span class="vs">–</span>${esc(e2.w)}</span><span class="p ipa">${phon(e,h)} <span class="vs">–</span> ${phon(e2,it[4])}</span><span class="n">${e.y}</span>${acts(idx,itemText(it))}</li>`}
+  const hs=new Set(h.map(i=>e.m[i]));
+  let p='';for(let i=0;i<e.c.length;i++){const ch=e.c[i];if(ch==='-')continue;if(e.bs&&e.bs.has(i))p+='<i class="sb">.</i>';const t=esc(ipa(ch));p+=hs.has(i)?`<em>${t}</em>`:t}
+  return `<li${r?` class="hid" title="masqué par le filtre : ${r}"`:''}><span class="w"${e.r?` title="rang de fréquence ${e.r.toLocaleString('fr-FR')}"`:''}>${esc(e.w)}${e.s?'<sup title="Lexique 4.15">°</sup>':''}</span><span class="p ipa">/${p}/</span><span class="n" title="syllabes">${e.y}</span>${acts(idx,e.w)}</li>`;
+}
+function more(){
+  const next=res.slice(shown,shown+250);
+  $('list').insertAdjacentHTML('beforeend',next.map((it,j)=>line(it[0],it[1],it[2],shown+j,it)).join(''));
+  shown+=next.length;
+  $('more').hidden=shown>=res.length;
+  $('more').textContent=`Afficher plus (${(res.length-shown).toLocaleString('fr-FR')} restants)`;
+}
+
+function crit(){
+  const m={tous:'tous les sons',ordre:'dans cet ordre',colle:'groupe collé',motif:'motif',paires:'paires minimales'}[st.mode],p={any:'',deb:', en début de mot',mil:', en milieu de mot',fin:', en fin de mot'}[st.pos]+{any:'',att:', en attaque de syllabe',coda:', en coda de syllabe'}[st.sy];
+  let s=st.inc.length?`/${st.inc.map(ipa).join(' ')}/ (${m}${p})`:'';
+  if(st.exc.length)s+=`${s?' ; ':''}sans /${st.exc.map(ipa).join(' ')}/`;
+  const a=$('smin').value,b=$('smax').value;if(a||b)s+=` ; ${a||1} à ${b||'∞'} syllabes`;
+  if($('lvl').value)s+=' ; '+$('lvl').selectedOptions[0].textContent.toLowerCase();if($('cat').value)s+=' ; '+$('cat').selectedOptions[0].textContent.toLowerCase();if($('lemOnly').checked)s+=' ; mots de base';if($('exact').checked&&st.mode!=='motif')s+=' ; mêmes sons exactement';
+  return s;
+}
+function textOut(ph){
+  const pt=e=>'/'+[...e.c].filter(c=>c!=='-').map(ipa).join('')+'/';
+  const W=res.reduce((m,it)=>Math.max(m,itemText(it).length),0);
+  return res.map(it=>ph?itemText(it).padEnd(W+2)+(it[3]?pt(it[0])+' – '+pt(it[3]):pt(it[0])):itemText(it)).join('\n');
+}
+let tt;function toast(t){$('toast').textContent=t;clearTimeout(tt);tt=setTimeout(()=>$('toast').textContent='',3500)}
+async function copy(ph){
+  if(!res.length)return toast('Rien à copier');
+  try{await navigator.clipboard.writeText(textOut(ph));toast(`${res.length} ${st.mode==='paires'?'paires copiées':'mots copiés'} — colle-les dans Word ou un mail`)}catch(e){toast('Copie refusée par le navigateur')}
+}
+function savesPaint(){
+  const a=getSaves();
+  $('saves').innerHTML=a.map((s,i)=>`<span class="sv"><button data-load="${i}">${esc(s.name)}</button><button data-del="${i}" aria-label="Supprimer ${esc(s.name)}">×</button></span>`).join('');
+}
+
+function add(c){if(JOK[c]&&st.to==='exc')return toast('Les jokers ne servent que dans « Contient »');(st.to==='inc'?st.inc:st.exc).push(c);if(st.to==='exc')st.exc=[...new Set(st.exc)];paint();run()}
+$('kb').addEventListener('click',e=>{const k=e.target.closest('.k');if(k)add(k.dataset.c)});
+$('incRow').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b){st.inc.splice(+b.dataset.i,1);paint();run()}});
+$('excRow').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b){st.exc.splice(+b.dataset.i,1);paint();run()}});
+$('tIn').onclick=()=>{st.to='inc';paint()};$('tEx').onclick=()=>{st.to='exc';paint()};
+$('undo').onclick=()=>{(st.to==='exc'&&st.exc.length?st.exc:st.inc).pop();paint();run()};
+$('clear').onclick=()=>{wmsg('');$('wch').hidden=true;st.sy='any';st.inc=[];st.exc=[];st.pos='any';paint();run()};
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{st.mode=b.dataset.m;paint();run()});
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{st.pos=b.dataset.p;paint();run()});
+document.querySelectorAll('[data-sy]').forEach(b=>b.onclick=()=>{st.sy=b.dataset.sy;paint();run()});
+document.querySelectorAll('[data-pr]').forEach(b=>b.onclick=()=>{st.pr=b.dataset.pr;paint();run()});
+['smin','smax','hSig','hExp','sort','freq','src2','cat','lemOnly','mA','exact','lvl'].forEach(id=>$(id).addEventListener('input',run));
+$('ttl').addEventListener('input',persist);
+$('old').addEventListener('input',e=>{st.inc=[...e.target.value].filter(c=>MAP[c]&&c!=='('&&c!==')');paint();run()});
+$('more').onclick=more;
+function useSounds(e,q){
+  st.inc=[...e.n];st.to='inc';if(st.mode==='motif')st.mode='tous';st.pos='any';
+  $('wch').hidden=true;paint();run();
+  $('wmsg').className='wmsg';$('wmsg').textContent=(`Sons de « ${e.w} » : /${[...e.c].filter(c=>c!=='-').map(ipa).join('')}/ — ${st.mode==='tous'?'dans n\'importe quel ordre (« Dans cet ordre » pour le garder)':'mode « '+$('[data-m='+st.mode+']').textContent+' »'}${$('exact').checked?' ; case « Mêmes sons, rien d\'autre » cochée':''}`);
+}
+let pendingQ='';
+function wmsg(t,err){$('wmsg').className='wmsg'+(err?' err':'');$('wmsg').textContent=t}
+function lookup(){
+  const q=$('wq').value.trim();if(!q)return wmsg('Tape d\'abord un mot',true);
+  if(!D.length){pendingQ=q;return wmsg('Dictionnaire en cours de chargement… la recherche partira toute seule')}
+  let a=IDX.get(q.toLowerCase())||IDX.get(fold(q))||[];
+  const pr=$('src2').checked?st.pr:'old';
+  a=a.filter(e=>!(e.x&&(pr==='old'?e.s:!e.s))&&($('src2').checked||!e.s));
+  const u=[];const seen=new Set();for(const e of a){if(!seen.has(e.n)){seen.add(e.n);u.push(e)}}
+  if(!u.length){$('wch').hidden=true;return wmsg(`« ${q} » n'est dans aucun des dictionnaires : vérifie l'orthographe, ou tape ses sons au clavier`,true)}
+  if(u.length===1)return useSounds(u[0],q);
+  $('wch').hidden=false;wmsg(`« ${q} » se prononce de plusieurs façons : choisis`);
+  $('wch').innerHTML='<span class="lab">Lequel ?</span>'+u.map((e,i)=>`<button type="button" class="wc ipa" data-w="${i}">${esc(e.w)} /${esc([...e.c].filter(c=>c!=='-').map(ipa).join(''))}/</button>`).join('');
+  $('wch').onclick=ev2=>{const b=ev2.target.closest('[data-w]');if(b)useSounds(u[+b.dataset.w],q)};
+}
+$('wf').addEventListener('submit',ev=>{ev.preventDefault();lookup()});
+$('hidb').onclick=()=>{showHid=!showHid;run()};
+$('cpW').onclick=()=>copy(false);$('cpP').onclick=()=>copy(true);
+$('save').onclick=()=>{
+  if(!st.inc.length&&!st.exc.length)return toast('Choisis d\'abord des sons');
+  const name=$('ttl').value.trim()||'/'+st.inc.map(ipa).join('')+'/';
+  const a=getSaves().filter(s=>s.name!==name);
+  a.unshift({name,inc:st.inc,exc:st.exc,mode:st.mode,pos:st.pos,smin:$('smin').value,smax:$('smax').value});
+  putSaves(a.slice(0,30));savesPaint();toast(`« ${name} » gardée sur cet appareil`);
+};
+$('saves').addEventListener('click',e=>{
+  const l=e.target.closest('[data-load]'),d=e.target.closest('[data-del]'),a=getSaves();
+  if(l){const s=a[+l.dataset.load];Object.assign(st,{inc:[...s.inc],exc:[...s.exc],mode:s.mode,pos:s.pos});$('smin').value=s.smin||'';$('smax').value=s.smax||'';$('ttl').value=s.name;paint();run()}
+  if(d){a.splice(+d.dataset.del,1);putSaves(a);savesPaint()}
+});
+const STANDALONE=false;
+function loadMX(){
+  const done=o=>{MX=new Map(Object.entries(o));if($('lvl').value!=='')run()};
+  const tag=document.getElementById('manulex');
+  if(tag){try{done(JSON.parse(tag.textContent))}catch(e){}return}
+  fetch('manulex.json').then(r=>r.json()).then(done).catch(()=>{$('lvh').textContent='Les niveaux scolaires (Manulex) n\'ont pas pu être chargés.'});
+}
+function bkLoad(){try{basket=JSON.parse(localStorage.getItem('fonetik.basket')||'[]')}catch(e){basket=[]}}
+function bkSave(){try{localStorage.setItem('fonetik.basket',JSON.stringify(basket))}catch(e){}}
+function bkPaint(){$('bkn').textContent=basket.length;$('bkl').innerHTML=basket.length?basket.map((x,i)=>`<button data-rm="${i}" title="Retirer">${esc(x.t)}</button>`).join(''):'<span class="small">Vide pour l\'instant.</span>'}
+function itemPh(it){const pt=e=>'/'+[...e.c].filter(c=>c!=='-').map(ipa).join('')+'/';return it[3]?pt(it[0])+' – '+pt(it[3]):pt(it[0])}
+function bkToggle(it){const t=itemText(it),k=basket.findIndex(x=>x.t===t);if(k>=0)basket.splice(k,1);else basket.push({t,p:itemPh(it)});bkSave();bkPaint();return k<0}
+let voice=null;
+function pickVoice(){if(!TTS)return;const v=speechSynthesis.getVoices();voice=v.find(x=>/^fr(-|_)FR/i.test(x.lang))||v.find(x=>/^fr/i.test(x.lang))||null}
+if(TTS){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
+let ttsOk=false;
+function say(arr){
+  const fail=()=>toast('Ce navigateur ne lit pas les mots à voix haute (Brave et Edge sur Android bloquent cette fonction). Essaie Chrome ou Firefox.');
+  try{speechSynthesis.cancel();let started=false;
+    arr.forEach((t,k)=>{const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.rate=.85;if(voice)u.voice=voice;u.onstart=()=>{started=true;ttsOk=true};u.onerror=ev=>{if(!started&&ev.error!=='interrupted'&&ev.error!=='canceled')fail()};speechSynthesis.speak(u)});
+    if(!ttsOk)setTimeout(()=>{if(!started)fail()},2500);
+  }catch(e){fail()}
+}
+$('list').addEventListener('click',ev=>{
+  const sp=ev.target.closest('[data-sp]'),bk=ev.target.closest('[data-bk]');
+  if(sp){const it=res[+sp.dataset.sp];if(it)say(it[3]?[it[0].w,it[3].w]:[it[0].w])}
+  if(bk){const it=res[+bk.dataset.bk];if(!it)return;const on=bkToggle(it);bk.classList.toggle('on',on);bk.textContent=on?'✓':'+';bk.setAttribute('aria-label',on?'Retirer du panier':'Ajouter au panier')}
+});
+$('bkl').addEventListener('click',ev=>{const b=ev.target.closest('[data-rm]');if(!b)return;basket.splice(+b.dataset.rm,1);bkSave();bkPaint();$('list').innerHTML='';const n=shown;shown=0;while(shown<n&&shown<res.length)more()});
+$('bkAll').onclick=()=>{let k=0;for(const it of res.slice(0,20)){const t=itemText(it);if(!basket.some(x=>x.t===t)){basket.push({t,p:itemPh(it)});k++}}bkSave();bkPaint();toast(k?`${k} ajoutés au panier`:'Déjà dans le panier');const n=shown;$('list').innerHTML='';shown=0;while(shown<n&&shown<res.length)more()};
+$('bkClr').onclick=()=>{if(!basket.length)return;if($('bkClr').dataset.c!=='1'){$('bkClr').dataset.c='1';$('bkClr').textContent='Vraiment vider ?';setTimeout(()=>{$('bkClr').dataset.c='';$('bkClr').textContent='Vider'},3000);return}basket=[];bkSave();bkPaint();$('bkClr').dataset.c='';$('bkClr').textContent='Vider';run()};
+$('bkCp').onclick=async()=>{if(!basket.length)return toast('Panier vide');try{await navigator.clipboard.writeText(basket.map(x=>$('bkPh').checked?x.t+'  '+x.p:x.t).join('\n'));toast('Panier copié')}catch(e){toast('Copie refusée par le navigateur')}};
+function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function sheet(kind){
+  const ph=$('bkPh').checked,ttl=esc($('ttl').value.trim()||'Fonétik'),cell=x=>`<div class="w">${esc(x.t)}</div>${ph?`<div class="p">${esc(x.p)}</div>`:''}`;
+  const css=`@page{size:A4;margin:12mm}body{font-family:"Atkinson Hyperlegible",Arial,sans-serif;color:#000;margin:0}h1{font-size:18pt;margin:0 0 6mm}.p{font-family:"Charis SIL","Doulos SIL","Times New Roman",serif;font-size:12pt;color:#444;margin-top:2mm}
+.liste{columns:2;column-gap:12mm;font-size:20pt;line-height:1.5}.liste div.it{break-inside:avoid;margin-bottom:3mm}
+.board{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:42mm;border:2px solid #000;margin-bottom:8mm;break-inside:avoid}.board>div,.cards>div{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2mm;border:1px solid #000}.board .w{font-size:20pt}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);grid-auto-rows:62mm}.cards>div{border:1px dashed #666;break-inside:avoid}.cards .w{font-size:30pt}.brk{break-before:page}`;
+  let body=`<h1>${ttl}</h1>`;
+  if(kind==='liste')body+=`<div class="liste">${basket.map(x=>`<div class="it">${cell(x)}</div>`).join('')}</div>`;
+  if(kind==='cartes')body+=`<div class="cards">${basket.map(x=>`<div>${cell(x)}</div>`).join('')}</div>`;
+  if(kind==='loto'){const n=Math.min(9,basket.length);for(let b=0;b<4;b++){const pick=shuffle(basket).slice(0,n);body+=`<div class="board">${pick.map(x=>`<div>${cell(x)}</div>`).join('')}${'<div></div>'.repeat(9-n)}</div>`;}
+    body+=`<h1 class="brk">${ttl} — cartes d'appel</h1><div class="cards">${basket.map(x=>`<div>${cell(x)}</div>`).join('')}</div>`}
+  return {css,body};
+}
+document.querySelectorAll('[data-pk]').forEach(b=>b.onclick=async()=>{
+  if(!basket.length)return toast('Le panier est vide');
+  const {css,body}=sheet(b.dataset.pk);
+  if(STANDALONE){const pa=$('pa');window.addEventListener('afterprint',()=>{pa.innerHTML=''},{once:true});pa.innerHTML=`<style>@media print{body>*:not(#pa){display:none!important}#pa{display:block!important}${css}}</style>`+body;setTimeout(()=>window.print(),50);return}
+  if(!dl)return toast('Impression impossible ici : utilise le fichier Fonetik.html');
+  const html=`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc($('ttl').value.trim()||'Fonétik')}</title><style>${css}</style></head><body>${body}<script>window.onload=()=>window.print()<\/script></body></html>`;
+  try{await dl.save({filename:'Fonetik '+b.dataset.pk+'.html',data:html});toast('Fiche téléchargée : ouvre-la, elle s\'imprime toute seule')}catch(e){toast('Téléchargement annulé')}
+});
+$('dl').onclick=async()=>{
+  if(!dl||!res.length)return toast('Rien à télécharger');
+  const name=$('ttl').value.trim();
+  const head=`Fonétik — ${new Date().toLocaleString('fr-FR')}\n${name?'Commentaire : '+name+'\n':''}Critères : ${crit()}\nNombre de mots : ${res.length}\n${'-'.repeat(40)}\n`;
+  const fn=('Fonetik '+(name||st.inc.map(c=>c).join(''))).replace(/[^\p{L}\p{N} ._-]/gu,'').trim()+'.txt';
+  try{await dl.save({filename:fn,data:head+textOut(true)+'\n'});toast('Fichier enregistré')}catch(e){toast('Téléchargement annulé')}
+};
+
+load();bkLoad();bkPaint();buildKb(null);paint();savesPaint();
+fetch('lexique.json').then(async r=>{const tot=+r.headers.get('content-length')||0,rd=r.body.getReader(),ch=[];let got=0;for(;;){const{done,value}=await rd.read();if(done)break;ch.push(value);got+=value.length;$('sub').textContent=`Chargement du dictionnaire… ${(got/1048576).toFixed(1)} Mo`}return JSON.parse(await new Blob(ch).text())}).then(a=>{
+  const counts={};
+  D=a.map(([w,c,s,r,k,l,b,sy,x],i)=>{
+    const m=[];let n='';for(let k=0;k<c.length;k++){const ch=c[k];if(ch==='('||ch===')'||ch==='-')continue;m.push(k);n+=ch}
+    const y=sy||[...c.replace(/\([^)]*\)/g,'')].filter(ch=>VOW.has(ch)).length||1;
+    const bn=b?b.split('.').map(Number).filter(j=>j>0):null;
+    const bs=b?new Set(b.split('.').map(Number).filter(j=>j>0&&j<m.length).map(j=>m[j])):null;
+    if(!(x&&s))for(const ch of new Set(n))counts[ch]=(counts[ch]||0)+1;
+    return{w,lw:w.toLowerCase(),c,n,na:n.replace(/A/g,'a'),m,y,i,s,r,k,l,x,bs,bn,sig:w.includes('.'),exp:/\s/.test(w)&&!w.includes(',')};
+  });
+  D.forEach(e=>{for(const k of new Set([e.w.toLowerCase(),fold(e.w)])){const a=IDX.get(k);a?a.push(e):IDX.set(k,[e])}});
+  loadMX();
+  buildKb(counts);paint();if(pendingQ){pendingQ='';setTimeout(lookup,0)}
+  $('sub').textContent=`Trouver des mots par leurs sons — ${D.length.toLocaleString('fr-FR')} formes`;
+  run();
+}).catch(()=>{$('sub').textContent='Le dictionnaire n\'a pas pu être chargé. Recharge la page.'});
+(async()=>{try{if(window.claude&&claude.use){dl=await claude.use('downloads');if(dl)$('dl').hidden=false}}catch(e){}})();
+}
+</script>
+</body>
+</html>
