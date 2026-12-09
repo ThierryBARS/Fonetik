@@ -25,3 +25,8 @@ Rien à installer : l'appli tourne dans le navigateur. Le dictionnaire (environ 
 
 - **Lexique 4.15** : Boris New, Christophe Pallier et al., [lexique.org](http://www.lexique.org). Licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.fr). Transcriptions phonétiques, fréquences, catégories, lemmes et découpage syllabique. `lexique.json` est une adaptation de Lexique et reste sous la même licence.
 - **Manulex** : Bernard Lété, Liliane Sprenger-Charolles et Pascale Colé (2004), *MANULEX: A grade-level lexical database from French elementary school readers*, Behavior Research Methods, Instruments, & Computers, 36(1), 156-166. Licence [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/deed.fr) : usage non commercial. `manulex.json` est une adaptation de Manulex et reste sous la même licence.
+
+## Autres crédits
+
+- **Polices** : [Atkinson Hyperlegible](https://fonts.google.com/specimen/Atkinson+Hyperlegible) (Braille Institute) et [Charis SIL](https://software.sil.org/charis/) (SIL International), chargées depuis Google Fonts, sous licence SIL Open Font License.
+- **Développement** : Thierry, avec l'aide de Claude (Anthropic).
